@@ -198,7 +198,8 @@ def test_app_blocks_appear_with_files(app):
     assert not app.sample_cards and not app.instrument_cards            # nothing but the experiment at first
     app.add_local(d("regular.vms"))
     app.wait_inspected()
-    assert _wait(lambda: app.instrument_cards and app.technique == "xps")
+    assert _wait(lambda: app.instrument_cards and app.technique == "xps" and app.sample_cards and
+                 app.instrument_cards[0].get()["files"])
     c = app.instrument_cards[0]
     assert c.get()["files"] == ["regular.vms"] and c.get()["nxdl"] == "NXxps" and len(c.tw) > 20
     assert len(app.sample_cards) == 1
@@ -219,7 +220,7 @@ def test_app_two_techniques_converted_with_their_own_metadata(app):
     app.add_local(d("regular.vms"))
     app.add_local(d("spectrum.csv"))
     app.wait_inspected()
-    assert _wait(lambda: len(app.instrument_cards) == 2)
+    assert _wait(lambda: len(app.instrument_cards) == 2 and all(c.get()["files"] for c in app.instrument_cards))
     by = {c.get()["technique"]: c for c in app.instrument_cards}
     assert set(by) == {"xps", "generic"}
     assert by["generic"].get()["files"] == ["spectrum.csv"]
@@ -537,7 +538,7 @@ def test_action_jobs_of_two_instruments(app, tmp_path):
     app.add_local(d("regular.vms"))
     app.add_local(d("spectrum.csv"))
     app.wait_inspected()
-    assert _wait(lambda: len(app.instrument_cards) == 2)
+    assert _wait(lambda: len(app.instrument_cards) == 2 and all(c.get()["files"] for c in app.instrument_cards))
     m = app.get_meta()
     m["entry"].update(experiment_alias="act", start_time="2026-12-01 10:00")
     app.set_meta(m)
