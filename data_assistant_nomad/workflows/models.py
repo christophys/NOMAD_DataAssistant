@@ -26,6 +26,10 @@ class ConversionInput(BaseModel):
     output_folder: str = Field("", description="folder for the NeXus files; default: the folder (its parent if the "
                                                "folder is 'original_data')")
     name: str = Field("", description="base name of the conversion record and workflow")
+    jobs: list[dict] = Field(default_factory=list, description="several instruments of a data set: [{files, "
+                                                               "technique, nxdl, eln_data, card}] (written by "
+                                                               "the dashboard; replaces files / technique / nxdl / "
+                                                               "eln_data)")
     max_file_gb: float = Field(20.0, gt=0, description="files (with sidecars) larger than this are not converted")
     timeout_minutes_per_file: float = Field(120.0, gt=0, description="time limit of one conversion")
     timeout_hours: float = Field(24.0, gt=0, le=168, description="maximum run time of all conversions")
@@ -37,6 +41,7 @@ class StagedConversion(BaseModel):
     nxdl: str = ""
     config_local: str = ""
     groups: list[list[str]] = Field(default_factory=list)
+    group_jobs: list[dict] = Field(default_factory=list)      # per group: technique, nxdl, eln_local, card
     local: dict = Field(default_factory=dict)
     eln_data: str = ""
     eln_data_local: str = ""

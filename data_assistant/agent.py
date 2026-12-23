@@ -70,31 +70,45 @@ class AssistantContext(_AppContext):
         return self.app.technique, self.app.nxdl
 
     def set_technique(self, technique, nxdl=""):
-        self.app.w_tech.value = technique if technique in tq.TECHNIQUES else "auto"
-        if nxdl:
-            self.app.set_technique(technique, nxdl)
+        self.app.set_technique(technique, nxdl)
         return self.app.technique, self.app.nxdl
+
+    def add_instrument(self, technique="generic", nxdl="", **fields):
+        from . import model
+        c = self.app.add_instrument(technique if technique in tq.TECHNIQUES or technique == model.CUSTOM
+                                    else model.CUSTOM, nxdl)
+        d = c.get()
+        if technique not in tq.TECHNIQUES and technique != model.CUSTOM:
+            d["method"] = technique                     # a technique of the ontology / free text
+        d.update({k: str(v) for k, v in fields.items() if k in model.INSTRUMENT_KEYS + ["instrument_type", "method"]})
+        c.set(d)
+        return c.index, model.card_label(c.get(), c.index + 1)
+
+    def add_sample(self, **fields):
+        from . import model
+        c = self.app.add_sample(model.new_sample(**{k: str(v) for k, v in fields.items() if k in model.SAMPLE_KEYS}))
+        return c.index, c.w["name"].value
 
     def eln_entry(self, upload_id, title, technique="", status="planned", sample="", description="", folder=""):
         """An ELN entry without data in a project (a planned measurement); returns the folder in the project."""
         from emingest import richtext
 
         from . import ingest as ding
-        from . import profile as dprof
-        tech = technique if technique in tq.TECHNIQUES and technique != "em" else \
-            (self.app.technique if self.app.technique != "em" else "generic")
-        prof = dprof.profile(tech)
-        meta = prof.empty()
+        from . import model
+        tech = technique if technique in tq.TECHNIQUES else (self.app.technique if self.app.instrument_cards
+                                                              else "")
+        meta = model.CompositeProfile().empty()
         meta["entry"].update(experiment_alias=title, start_time=ea.md.now_iso(),
                              experiment_description=richtext.from_text(description) if description else "")
-        meta["sample"]["name"] = sample
+        meta["samples"] = [model.new_sample(name=sample)] if sample else []
+        meta["instruments"] = [model.new_instrument(tech)] if tech else []
         meta["users"] = self.app.target.authors.users() or [{}]
         meta["source"]["status"] = status
         name = re.sub(r"[^\w.-]+", "_", title).strip("_") or "entry"
-        folder = folder or f"{tech}/{name}"
-        ing = ding.Ingest(tech)
+        folder = folder or f"{tech or 'eln'}/{name}"
         out = tempfile.mkdtemp(prefix="eln_", dir=self.app.work_dir)
-        ds = ing.build_dataset([], meta, name, folder, out, schema="plugin" if self.app.w_schema.value else "core")
+        ds = ding.Ingest().build_dataset([], model.mirrors(meta), name, folder, out,
+                                         schema="plugin" if self.app.w_schema.value else "core")
         self.client().upload(ds["items"], upload_id=upload_id, folder=folder, tmp_dir=self.app.work_dir)
         return folder
 
@@ -138,8 +152,17 @@ class Tools:
             "fill_form": ("fill a field of the dashboard's form (tab 2)",
                           {"section": "entry|sample|instrument|project|technique", "field": "key", "value": "text"},
                           c, self.fill_form),
-            "set_technique": ("choose the technique of the dashboard", {"technique": "id", "nxdl": "optional"}, c,
+            "set_technique": ("the technique of the first instrument of the form", {"technique": "id",
+                                                                                     "nxdl": "optional"}, c,
                               self.set_technique),
+            "add_instrument": ("add an instrument block to the form (tab 2): a technique id, or any technique "
+                               "name (ontology term or free text, e.g. 'Optical microscopy') for a custom one",
+                               {"technique": "id or name", "nxdl": "optional", "name": "optional",
+                                "vendor": "optional", "model": "optional", "instrument_type": "optional"}, c,
+                               self.add_instrument),
+            "add_sample": ("add a sample block to the form (tab 2)", {"name": "text", "chemical_formula": "optional",
+                                                                     "physical_form": "optional"}, c,
+                           self.add_sample),
             "start_conversion": ("convert the data files of a folder of a project to NeXus (NOMAD action)",
                                  {"upload_id": "ID", "folder": "path", "technique": "id or auto"}, c,
                                  self.start_conversion),
@@ -252,22 +275,36 @@ class Tools:
         return {"upload_id": upload_id, "folder": folder}
 
     def fill_form(self, section, field, value):
-        m = self.ctx.get_meta()
+        app = self.ctx.app
         if section == "technique":
-            keys = [k for (s, k) in self.ctx.app.mw if s == "technique"]
+            if not app.instrument_cards:
+                raise ValueError("no instrument in the form: add one first (add_instrument)")
+            c = app.instrument_cards[0]
+            keys = list(c.tw)
             key = field if field in keys else next((k for k in keys if k.endswith(f"::{field}") or
                                                     k.replace("::", "/") == field), None)
             if not key:
                 raise ValueError(f"no field {field!r} of the technique; fields: {', '.join(keys[:40])}")
-            m["technique"][key] = value
+            d = c.get()
+            d["fields"][key] = value
+            c.set(d)
         else:
+            m = self.ctx.get_meta()
             m.setdefault(section, {})[field] = value
-        self.ctx.set_meta(m)
+            self.ctx.set_meta(m)
         return {"section": section, "field": field, "value": value}
 
     def set_technique(self, technique, nxdl=""):
         t, n = self.ctx.set_technique(technique, nxdl)
         return {"technique": t, "nxdl": n}
+
+    def add_instrument(self, technique="generic", nxdl="", **fields):
+        i, lab = self.ctx.add_instrument(technique, nxdl, **fields)
+        return {"instrument": i + 1, "label": lab}
+
+    def add_sample(self, **fields):
+        i, name = self.ctx.add_sample(**fields)
+        return {"sample": i + 1, "name": name}
 
     def start_conversion(self, upload_id, folder, technique="auto"):
         from .ingest import ACTION_ID

@@ -182,49 +182,135 @@ def _wait(cond, timeout=30):
     return False
 
 
-def test_app_detects_technique_and_keeps_values(app):
+def test_ontology():
+    from data_assistant import ontology as O
+    assert O.search("XPS", "technique")[0]["label"] == "X-ray photoelectron spectroscopy (XPS)"
+    t = O.lookup("Optical microscopy", "technique")
+    assert t["iri"].endswith("chameo#OpticalMicroscopy") and t["source"] == "CHAMEO"
+    assert "Optical microscope" in O.labels("instrument")
+    assert O.lookup("annealed material state", "material state")["source"] == "MWO"
+    assert O.lookup("grain size", "property")["iri"].startswith("https://w3id.org/pmd/co")
+    assert O.technique_term("raman")["label"] == "Raman spectroscopy"
+    assert O.technique_term("spm", "NXafm")["label"].startswith("Atomic force microscopy")
+
+
+def test_app_blocks_appear_with_files(app):
+    assert not app.sample_cards and not app.instrument_cards            # nothing but the experiment at first
     app.add_local(d("regular.vms"))
     app.wait_inspected()
-    assert _wait(lambda: app.technique == "xps" and any(s == "technique" for (s, _k) in app.mw))
+    assert _wait(lambda: app.instrument_cards and app.technique == "xps")
+    c = app.instrument_cards[0]
+    assert c.get()["files"] == ["regular.vms"] and c.get()["nxdl"] == "NXxps" and len(c.tw) > 20
+    assert len(app.sample_cards) == 1
+    assert c.get()["method_iri"].endswith("XpsVariableKinetic")
+    key = next(iter(c.tw))
+    d_ = c.get()
+    d_["fields"][key] = "0.25"
+    c.set(d_)
     m = app.get_meta()
     m["entry"]["experiment_alias"] = "kept"
-    key = next(k for (s, k) in app.mw if s == "technique")
-    m["technique"][key] = "0.25"
     app.set_meta(m)
-    app.w_tech.value = "raman"
+    app.set_technique("raman")
     assert app.technique == "raman" and app.get_meta()["entry"]["experiment_alias"] == "kept"
-    app.w_tech.value = "xps"
-    assert app.technique == "xps"
+    assert app.instrument_cards[0].get()["files"] == ["regular.vms"]
 
 
-def test_app_eln_entry_without_data_and_links(app):
-    app.w_tech.value = "xrd"
+def test_app_two_techniques_converted_with_their_own_metadata(app):
+    app.add_local(d("regular.vms"))
+    app.add_local(d("spectrum.csv"))
+    app.wait_inspected()
+    assert _wait(lambda: len(app.instrument_cards) == 2)
+    by = {c.get()["technique"]: c for c in app.instrument_cards}
+    assert set(by) == {"xps", "generic"}
+    assert by["generic"].get()["files"] == ["spectrum.csv"]
     m = app.get_meta()
-    m["entry"].update(experiment_alias="planned XRD", start_time="2026-12-24 09:00")
-    m["sample"]["name"] = "lamella 3"
+    m["entry"].update(experiment_alias="two", start_time="2026-12-01 10:00")
+    m["samples"][0]["name"] = "CoO"
     app.set_meta(m)
-    app._links = [{"name": "wafer 7", "reference": "../uploads/U9/archive/E1#/data", "role": "parent sample"},
-                  {"name": "TEM 2", "reference": "../uploads/U9/archive/E2#/data", "role": "instrument"},
-                  {"name": "fit", "reference": "../uploads/U9/archive/E3#/data", "role": "analysis"},
-                  {"name": "paper", "reference": "10.1234/xyz", "role": "publication"}]
-    app.add_step("mounted", "2026-12-24 08:30", "sample glued on the holder")
     app.w_schema.value = True
-    ds = app.prepare(report=True, conversion="none")
+    ds = app.prepare(report=True, conversion="local")
     names = [x[1] for x in ds["items"]]
-    assert "planned_XRD.archive.yaml" in names and "planned_XRD.instrument.archive.yaml" not in names
-    assert app.w_status.value == "planned"
-    arch = yaml.safe_load(open(next(x[0] for x in ds["items"] if x[1] == "planned_XRD.archive.yaml")))["data"]
-    assert arch["m_def"] == deln.MEASUREMENT and arch["status"] == "planned" and arch["technique"] == "xrd"
-    assert arch["instruments"][0]["reference"] == "../uploads/U9/archive/E2#/data"
-    assert {x["role"] for x in arch["references"]} == {"analysis", "publication"}
-    assert next(x for x in arch["references"] if x["role"] == "publication")["url"] == "10.1234/xyz"
-    assert arch["steps"][0]["name"] == "mounted"
-    smp = yaml.safe_load(open(next(x[0] for x in ds["items"] if x[1].endswith(".sample.archive.yaml"))))["data"]
-    assert smp["parent_samples"][0]["reference"] == "../uploads/U9/archive/E1#/data"
-    wf = yaml.safe_load(open(next(x[0] for x in ds["items"] if x[1].endswith(".provenance.archive.yaml"))))
-    tasks = [t["name"] for t in wf["workflow2"]["tasks"]]
-    assert tasks[0] == "sample preparation" and tasks[-1].startswith("analysis")
+    assert "two.eln_data.yaml" in names and any(n.startswith("two.generic_") and n.endswith(".eln_data.yaml")
+                                                 for n in names)
+    assert {r["card"] for r in ds["results"] if r["status"] == "ok"} == {0, 1}
+    a = yaml.safe_load(open(next(x[0] for x in ds["items"] if x[1] == "two.archive.yaml")))["data"]
+    assert [m_["technique"] for m_ in a["methods"]] == [c.get()["technique"] for c in app.instrument_cards]
+    assert all(m_.get("nexus_files") for m_ in a["methods"])
     _check_schema([x[0] for x in ds["items"] if x[1].endswith(".archive.yaml")])
+
+
+def test_app_samples_and_instruments_without_files(app):
+    s1 = app.add_sample()
+    s2 = app.add_sample()
+    d1 = s1.get()
+    d1.update(name="wafer 7", chemical_formula="Si", material_state="annealed material state",
+              sample_type="Prepared sample")
+    s1.set(d1)
+    s1.custom.add("grain size", "35", "µm")
+    s2.set(dict(s2.get(), name="lamella 3"))
+    s2.add_parent("../uploads/U9/archive/E1#/data")
+    r = app.add_instrument("raman")
+    o = app.add_instrument("custom")
+    od = o.get()
+    od.update(method="Optical microscopy", instrument_type="Optical microscope", name="Zeiss Axio", sample=1)
+    o.set(od)
+    o.custom.add("magnification", "50", "x")
+    o.custom.add("temperature", "300", "K")
+    assert r.get()["sample"] == 0 and o.get()["sample"] == 1
+    m = app.get_meta()
+    m["entry"].update(experiment_alias="planned", start_time="2026-12-24 09:00")
+    app.set_meta(m)
+    app._links = [{"name": "fit", "reference": "../uploads/U9/archive/E3#/data", "role": "analysis"},
+                  {"name": "paper", "reference": "10.1234/xyz", "role": "publication"}]
+    app.add_step("Polishing", "2026-12-24 08:30", "diamond paste 1 µm")
+    app.w_schema.value = True
+    ds = app.prepare(report=True, conversion="local")
+    names = {x[1]: x[0] for x in ds["items"]}
+    assert app.w_status.value == "planned" and ds["results"] == []
+    for n in ("planned.archive.yaml", "planned.sample.archive.yaml", "planned.sample_2.archive.yaml",
+              "planned.instrument.archive.yaml", "planned.instrument_2.archive.yaml", "planned.data_assistant.yaml",
+              "planned.provenance.archive.yaml", "planned.eln_data.yaml"):
+        assert n in names, (n, sorted(names))
+    a = yaml.safe_load(open(names["planned.archive.yaml"]))["data"]
+    assert a["status"] == "planned" and len(a["methods"]) == 2 and len(a["samples"]) == 2
+    om = a["methods"][1]
+    assert om["technique"] == "custom" and om["method_iri"].endswith("chameo#OpticalMicroscopy")
+    assert om["sample"].endswith("planned.sample_2.archive.yaml#/data")
+    assert {p["name"] for p in om["parameters"]} == {"magnification", "temperature"}
+    assert next(p for p in om["parameters"] if p["name"] == "temperature")["iri"].startswith("https://w3id.org/pmd")
+    assert next(x for x in a["references"] if x["role"] == "publication")["url"] == "10.1234/xyz"
+    assert a["steps"][0]["iri"].endswith("chameo#Polishing")
+    s = yaml.safe_load(open(names["planned.sample.archive.yaml"]))["data"]
+    assert s["material_state_iri"].startswith("http://purls.helmholtz-metadaten.de/mwo")
+    assert s["properties"][0]["name"] == "grain size" and s["properties"][0]["unit"] == "µm"
+    s2_ = yaml.safe_load(open(names["planned.sample_2.archive.yaml"]))["data"]
+    assert s2_["parent_samples"][0]["reference"] == "../uploads/U9/archive/E1#/data"
+    i2 = yaml.safe_load(open(names["planned.instrument_2.archive.yaml"]))["data"]
+    assert i2["instrument_type"] == "Optical microscope" and i2["method_iri"].endswith("OpticalMicroscopy")
+    assert {x["name"] for x in i2["settings"]} == {"magnification", "temperature"}
+    wf = yaml.safe_load(open(names["planned.provenance.archive.yaml"]))["workflow2"]
+    tn = [t["name"] for t in wf["tasks"]]
+    assert tn[0].startswith("preparation of lamella 3") and tn[-1].startswith("analysis")
+    assert sum(1 for t in tn if t.startswith("measurement")) == 2
+    _check_schema([v for k, v in names.items() if k.endswith(".archive.yaml")])
+    # the whole form comes back from <name>.data_assistant.yaml
+    from data_assistant import eln as E
+    back = E.meta_from_archive({}, form=yaml.safe_load(open(names["planned.data_assistant.yaml"])))
+    assert [i["technique"] for i in back["instruments"]] == ["raman", "custom"]
+    assert back["samples"][1]["parents"] and back["instruments"][1]["custom"][0]["name"] == "magnification"
+
+
+def test_app_legacy_template_makes_blocks(app):
+    # metadata of EMingest (a template / eln_data.yaml of EM): one EM instrument and one sample
+    from emingest import metadata as emd
+    m = emd.empty()
+    m["entry"].update(experiment_alias="old", start_time="2026-01-01")
+    m["sample"].update(name="STO", chemical_formula="O3SrTi")
+    m["instrument"].update(vendor="JEOL", model="ARM200F", voltage_kV="200")
+    app.set_meta(app.md.merge(app.get_meta(), m))
+    assert [c.get()["technique"] for c in app.instrument_cards] == ["em"]
+    assert app.instrument_cards[0].get()["fields"]["voltage_kV"] == "200"
+    assert app.sample_cards[0].get()["name"] == "STO"
 
 
 def _check_schema(paths):
@@ -241,17 +327,17 @@ def _check_schema(paths):
 
 
 def test_app_add_data_later(app, tmp_path):
-    app.w_tech.value = "generic"
+    app.add_instrument("generic")
     m = app.get_meta()
     m["entry"].update(experiment_alias="later", start_time="2026-12-24 09:00")
     app.set_meta(m)
     app.w_schema.value = True
     ds = app.prepare(report=True, conversion="none")
     arch = yaml.safe_load(open(next(x[0] for x in ds["items"] if x[1] == "later.archive.yaml")))
-    # later: the entry is loaded (as by tab 6) and a data file is added and converted here
     app._ingest.previous = arch
     app.add_local(d("spectrum.csv"))
     app.wait_inspected()
+    assert _wait(lambda: app.instrument_cards[0].get()["files"] == ["spectrum.csv"])
     app.w_folder.value, app.w_name.value = ds["folder"], "later"
     ds2 = app.prepare(report=True, conversion="local")
     a2 = yaml.safe_load(open(next(x[0] for x in ds2["items"] if x[1] == "later.archive.yaml")))["data"]
@@ -263,15 +349,13 @@ def test_app_add_data_later(app, tmp_path):
 def test_app_overview_and_load_entry(app, tmp_path):
     from mocks import TOKEN, MockNomad
     mock = MockNomad()
+    form = model_meta()
     arch = {"data": {"m_def": deln.MEASUREMENT, "name": "planned run", "technique": "raman", "definition": "NXraman",
                      "status": "planned", "datetime": "2026-12-20T10:00:00+01:00", "tags": ["beamtime"],
-                     "eln_data_file": "raman/run/run.eln_data.yaml",
-                     "users": [{"first_name": "Jane", "last_name": "Doe"}]}}
+                     "form_file": "raman/run/run.data_assistant.yaml",
+                     "methods": [{"name": "Raman", "technique": "raman", "definition": "NXraman"}]}}
     mock.uploads["U1"]["raman/run/run.archive.yaml"] = yaml.safe_dump(arch).encode()
-    p = P.Profile("raman")
-    mm = meta_for(p, "planned run")
-    mm["technique"]["instrument::beam_incident::wavelength"] = "785"
-    mock.uploads["U1"]["raman/run/run.eln_data.yaml"] = yaml.safe_dump(p.eln_data(mm)).encode()
+    mock.uploads["U1"]["raman/run/run.data_assistant.yaml"] = yaml.safe_dump({"data_assistant_form": form}).encode()
     mock.extra[("POST", "entries/query")] = lambda q, b: (200, {"data": [
         {"entry_id": "E1", "upload_id": "U1", "mainfile": "raman/run/run.archive.yaml", "entry_name": "planned run",
          "entry_type": "DataAssistantMeasurement", "results": {"eln": {"sections": ["DataAssistantMeasurement"],
@@ -284,10 +368,22 @@ def test_app_overview_and_load_entry(app, tmp_path):
     app.w_ov_status.value = "measured"
     assert "no entries" in app.w_ov_table.value
     app.w_ov_status.value = "planned"
-    meta = app.load_entry(0)
+    app.load_entry(0)
     assert app.technique == "raman" and app.w_folder.value == "raman/run" and app.w_name.value == "run"
-    assert app.get_meta()["technique"]["instrument::beam_incident::wavelength"] == "785"
-    assert meta and app._ingest.previous["data"]["name"] == "planned run"
+    assert app.instrument_cards[0].get()["fields"]["instrument::beam_incident::wavelength"] == "785"
+    assert app.sample_cards[0].get()["name"] == "Si wafer"
+    assert app._ingest.previous["data"]["name"] == "planned run"
+
+
+def model_meta():
+    from data_assistant import model as M
+    m = M.CompositeProfile().empty()
+    m["entry"].update(experiment_alias="planned run", start_time="2026-12-20 10:00")
+    m["samples"] = [M.new_sample(name="Si wafer")]
+    i = M.new_instrument("raman")
+    i["fields"]["instrument::beam_incident::wavelength"] = "785"
+    m["instruments"] = [i]
+    return M.mirrors(m)
 
 
 # ------------------------------------------------------------------------------------------- chatbot
@@ -408,7 +504,7 @@ def test_action_local_backend(tmp_path):
 
 
 def test_app_nexus_files_are_a_transfer(app, tmp_path):
-    # a NeXus file of another definition (XPS) in tab 1: technique and metadata from it, set up as a transfer
+    # a NeXus file of another definition (XPS) in tab 1: an XPS instrument, metadata from the file, a transfer
     p = P.Profile("xps")
     eln = p.write_eln_data(meta_for(p, "xps run"), str(tmp_path / "x.eln_data.yaml"))
     r = C.Converter("xps").convert_group([d("regular.vms")], eln, str(tmp_path / "regular.nxs"))
@@ -420,13 +516,67 @@ def test_app_nexus_files_are_a_transfer(app, tmp_path):
     assert _wait(lambda: app.get_meta()["entry"].get("experiment_alias") == "xps run")
 
 
-def test_app_em_is_emingest(app, tmp_path):
+def test_app_em_files(app, tmp_path):
     from mocks import _nxem
     f = str(tmp_path / "lamella.nxs")
     _nxem(f)
     app.add_local(f)
     app.wait_inspected()
     assert _wait(lambda: app.technique == "em")
-    from emingest import metadata as emd
-    assert app.md is emd and app.is_transfer
-    assert _wait(lambda: app.get_meta()["sample"].get("name") == "STO lamella 12")
+    assert app.is_transfer
+    assert _wait(lambda: app.sample_cards and app.get_meta()["samples"][0].get("name") == "STO lamella 12")
+
+
+def test_action_jobs_of_two_instruments(app, tmp_path):
+    # the dashboard's data set of two instruments, converted by the action (jobs)
+    pytest.importorskip("temporalio")
+    from emingest_nomad.workflows import backend as be
+
+    from data_assistant_nomad.workflows import activities as act
+    from data_assistant_nomad.workflows.models import ConversionInput
+    app.add_local(d("regular.vms"))
+    app.add_local(d("spectrum.csv"))
+    app.wait_inspected()
+    assert _wait(lambda: len(app.instrument_cards) == 2)
+    m = app.get_meta()
+    m["entry"].update(experiment_alias="act", start_time="2026-12-01 10:00")
+    app.set_meta(m)
+    app.w_schema.value = True
+    ds = app.prepare(report=True, conversion="action")
+    data = app.ingest.action_input(ds, "U1")
+    assert len(data["jobs"]) == 2
+    root = tmp_path / "uploads" / "U1"
+    for loc, rel in ds["items"]:
+        dst = root / ds["folder"] / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(loc, dst)
+    be.set_backend(be.LocalBackend(str(tmp_path / "uploads"), work=str(tmp_path / "work")))
+    try:
+        ci = ConversionInput(**data)
+        st = act.stage_conversion(ci)
+        assert sorted(j["technique"] for j in st.group_jobs) == ["generic", "xps"]
+        out = act.convert_files([ci.model_dump(), st.model_dump()])
+        assert all(r["status"] == "ok" for r in out["results"]), out["results"]
+        res = act.publish_conversion([ci.model_dump(), st.model_dump(), out])
+        assert res.converted == 2
+        a = yaml.safe_load(open(root / ds["folder"] / "act.archive.yaml"))["data"]
+        assert all(len(x.get("nexus_files") or []) == 1 for x in a["methods"]) and len(a["nexus_files"]) == 2
+    finally:
+        be.set_backend(None)
+
+
+def test_agent_adds_blocks(app):
+    from data_assistant.agent import Agent
+    llm = ScriptedLLM([
+        json.dumps({"tool": "add_sample", "args": {"name": "wafer 7", "chemical_formula": "Si"}}),
+        json.dumps({"tool": "add_instrument", "args": {"technique": "Optical microscopy", "name": "Axio"}}),
+        json.dumps({"tool": "add_instrument", "args": {"technique": "raman"}}),
+        json.dumps({"tool": "fill_form", "args": {"section": "entry", "field": "experiment_alias",
+                                                  "value": "survey"}}),
+        json.dumps({"answer": "done"})])
+    out = Agent(app._chat_context(), llm).ask("a wafer, looked at with the optical microscope and Raman")
+    assert out[-1] == ("answer", "done")
+    m = app.get_meta()
+    assert m["samples"][0]["name"] == "wafer 7" and m["entry"]["experiment_alias"] == "survey"
+    assert [(i["technique"], i["method"]) for i in m["instruments"]] == [
+        ("custom", "Optical microscopy"), ("raman", "Raman spectroscopy")]

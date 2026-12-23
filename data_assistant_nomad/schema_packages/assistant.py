@@ -52,23 +52,33 @@ STATUSES = ["planned", "in progress", "measured", "analysed", "done"]
 ROLES = ["sample", "parent sample", "instrument", "measurement", "analysis", "protocol", "publication", "other"]
 
 
-class DataAssistantSample(CompositeSystem, EntryData):
-    """A sample: NOMAD's CompositeSystem with its formula, physical form and parent samples."""
-    m_def = Section(label="Sample (Data Assistant)")
-    chemical_formula = Quantity(type=str, a_eln=ELNAnnotation(component=S))
-    physical_form = Quantity(type=str, description="bulk, single crystal, thin film, multi layer, powder ...",
-                             a_eln=ELNAnnotation(component=S))
-    is_simulation = Quantity(type=bool, default=False, a_eln=ELNAnnotation(component=B))
-    parent_samples = SubSection(section_def=CompositeSystemReference, repeats=True,
-                                description="the samples this one was made from (e.g. the wafer of a lamella)")
-
-
 class DataAssistantParameter(ArchiveSection):
-    """A setting of an instrument / a parameter of a measurement (a field of the technique's ELN template)."""
+    """A setting of an instrument / a parameter of a measurement / a property of a sample (a field of the
+    technique's ELN template or one of the user's own), with the IRI of its ontology term (MWO, CHAMEO)."""
     m_def = Section(label_quantity="name")
     name = Quantity(type=str, a_eln=ELNAnnotation(component=S))
     value = Quantity(type=str, a_eln=ELNAnnotation(component=S))
     unit = Quantity(type=str, a_eln=ELNAnnotation(component=S))
+    iri = Quantity(type=str, description="IRI of the ontology term of the name", a_eln=ELNAnnotation(component=U))
+
+
+class DataAssistantSample(CompositeSystem, EntryData):
+    """A sample: NOMAD's CompositeSystem with its formula, physical form, kind (CHAMEO), material state (MWO),
+    properties and parent samples."""
+    m_def = Section(label="Sample (Data Assistant)")
+    chemical_formula = Quantity(type=str, a_eln=ELNAnnotation(component=S))
+    physical_form = Quantity(type=str, description="bulk, single crystal, thin film, multi layer, powder ...",
+                             a_eln=ELNAnnotation(component=S))
+    sample_type = Quantity(type=str, description="kind of sample (CHAMEO: raw, prepared, reference sample ...)",
+                           a_eln=ELNAnnotation(component=S))
+    sample_type_iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
+    material_state = Quantity(type=str, description="material state (MWO: as manufactured, annealed ...)",
+                              a_eln=ELNAnnotation(component=S))
+    material_state_iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
+    is_simulation = Quantity(type=bool, default=False, a_eln=ELNAnnotation(component=B))
+    parent_samples = SubSection(section_def=CompositeSystemReference, repeats=True,
+                                description="the samples this one was made from (e.g. the wafer of a lamella)")
+    properties = SubSection(section_def=DataAssistantParameter, repeats=True)
 
 
 class DataAssistantInstrument(Instrument, EntryData):
@@ -78,15 +88,43 @@ class DataAssistantInstrument(Instrument, EntryData):
     vendor = Quantity(type=str, a_eln=ELNAnnotation(component=S))
     model = Quantity(type=str, a_eln=ELNAnnotation(component=S))
     serial_number = Quantity(type=str, a_eln=ELNAnnotation(component=S))
-    technique = Quantity(type=str, description="xps, mpes, xas, raman, ellips, xrd, spm, apm, igor, generic, em",
-                         a_eln=ELNAnnotation(component=S))
+    technique = Quantity(type=str, description="xps, mpes, xas, raman, ellips, xrd, spm, apm, igor, generic, em, "
+                                               "custom", a_eln=ELNAnnotation(component=S))
+    definition = Quantity(type=str, description="NeXus application definition", a_eln=ELNAnnotation(component=S))
+    method = Quantity(type=str, description="the technique as a term of CHAMEO (or free text)",
+                      a_eln=ELNAnnotation(component=S))
+    method_iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
+    instrument_type = Quantity(type=str, description="kind of instrument, e.g. optical microscope",
+                               a_eln=ELNAnnotation(component=S))
+    instrument_type_iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
     settings = SubSection(section_def=DataAssistantParameter, repeats=True)
 
 
 class DataAssistantStep(ActivityStep):
-    """A step of the protocol (name, start time and comment of ActivityStep) with its end and attachments."""
+    """A step of the protocol (name, start time and comment of ActivityStep) with its end, attachments and the IRI
+    of its ontology term (CHAMEO procedures, MWO processes)."""
     end_time = Quantity(type=str, description="ISO 8601", a_eln=ELNAnnotation(component=S))
     attachments = Quantity(type=str, shape=["*"], a_browser=dict(adaptor="RawFileAdaptor"))
+    iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
+
+
+class DataAssistantMethod(ArchiveSection):
+    """One instrument / technique of the data set: its technique (CHAMEO term), NeXus definition, instrument,
+    sample, data files, eln_data file, NeXus files and parameters."""
+    m_def = Section(label_quantity="name")
+    name = Quantity(type=str)
+    technique = Quantity(type=str)
+    definition = Quantity(type=str)
+    method = Quantity(type=str)
+    method_iri = Quantity(type=str, a_eln=ELNAnnotation(component=U))
+    instrument_type = Quantity(type=str)
+    instrument_type_iri = Quantity(type=str)
+    instrument = Quantity(type=Instrument, a_eln=ELNAnnotation(component=ELNComponentEnum.ReferenceEditQuantity))
+    sample = Quantity(type=CompositeSystem, a_eln=ELNAnnotation(component=ELNComponentEnum.ReferenceEditQuantity))
+    data_files = Quantity(type=str, shape=["*"], a_browser=dict(adaptor="RawFileAdaptor"))
+    eln_data_file = Quantity(type=str, a_browser=dict(adaptor="RawFileAdaptor"))
+    nexus_files = Quantity(type=str, shape=["*"], a_browser=dict(adaptor="RawFileAdaptor"))
+    parameters = SubSection(section_def=DataAssistantParameter, repeats=True)
 
 
 class DataAssistantLink(SectionReference):
@@ -118,7 +156,10 @@ class DataAssistantMeasurement(Measurement, EntryData):
     eln_data_file = Quantity(type=str, description="metadata for the pynxtools reader (eln_data.yaml)",
                              a_browser=dict(adaptor="RawFileAdaptor"), a_eln=ELNAnnotation(component=F))
     nexus_files = Quantity(type=str, shape=["*"], a_browser=dict(adaptor="RawFileAdaptor"))
+    form_file = Quantity(type=str, description="the whole form of the Data Assistant (to load it again)",
+                         a_browser=dict(adaptor="RawFileAdaptor"))
     users = SubSection(section_def=TEMAuthor, repeats=True)
+    methods = SubSection(section_def=DataAssistantMethod, repeats=True)
     data_files = SubSection(section_def=TEMDataFile, repeats=True)
     steps = SubSection(section_def=DataAssistantStep, repeats=True)
     results = SubSection(section_def=DataAssistantResult, repeats=True)

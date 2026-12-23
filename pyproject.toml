@@ -58,7 +58,7 @@ version = { attr = "data_assistant.__version__" }
 include = ["data_assistant", "data_assistant.*", "data_assistant_nomad", "data_assistant_nomad.*"]
 
 [tool.setuptools.package-data]
-data_assistant = ["templates/*.yaml", "templates/*.json"]
+data_assistant = ["templates/*.yaml", "templates/*.json", "ontology/*.json"]
 
 [tool.ruff]
 line-length = 120

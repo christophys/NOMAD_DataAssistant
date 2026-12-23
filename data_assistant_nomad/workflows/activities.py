@@ -93,8 +93,19 @@ def stage_conversion(data: ConversionInput) -> StagedConversion:
             _technique_of(eln_local, files)
         if data.technique not in ("", "auto") and not nxdl and eln_local:
             nxdl = _technique_of(eln_local, files)[1]
-        cv = Converter(technique, data.nxdl or nxdl)
-        groups = cv.group_files([f for f in files if cv.convertible(f) or cv.formats_sidecar(f)])
+        jobs = data.jobs or [{"files": [f for f in files], "technique": technique, "nxdl": data.nxdl or nxdl,
+                              "eln_data": eln_data, "card": 0}]
+        groups, gjobs, nxdl0 = [], [], ""
+        for j in jobs:
+            jt = j.get("technique") or technique
+            cv = Converter(jt, j.get("nxdl") or (nxdl if jt == technique else ""))
+            nxdl0 = nxdl0 or cv.nxdl
+            jf = [_safe(f) for f in j.get("files") or []]
+            je = _safe(j["eln_data"]) if j.get("eln_data") else eln_data
+            jl = eln_local if je == eln_data else (be.local_path(uid, je, os.path.join(work, "meta")) if je else "")
+            for g in cv.group_files([f for f in jf if cv.convertible(f) or cv.formats_sidecar(f)]):
+                groups.append(g)
+                gjobs.append({"technique": jt, "nxdl": cv.nxdl, "eln_local": jl, "card": int(j.get("card") or 0)})
         if not groups:
             raise ApplicationError(f"no data files of the technique {technique!r}" +
                                    (f" in folder {folder!r}" if not data.files else ""), non_retryable=True)
@@ -118,7 +129,8 @@ def stage_conversion(data: ConversionInput) -> StagedConversion:
                 data_files = [x.get("file") for x in d.get("data_files") or [] if x.get("file")]
             except Exception:  # noqa: BLE001
                 data_files = []
-        return StagedConversion(work_dir=work, technique=technique, nxdl=cv.nxdl, config_local=cfg, groups=groups,
+        return StagedConversion(work_dir=work, technique=gjobs[0]["technique"], nxdl=nxdl0, config_local=cfg,
+                                groups=groups, group_jobs=gjobs,
                                 local=local, eln_data=eln_data, eln_data_local=eln_local, eln_entry=eln_entry,
                                 data_files=data_files, output_folder=out_folder, name=name,
                                 prefix=posixpath.dirname(eln_entry) if eln_entry else folder)
@@ -142,27 +154,30 @@ def convert_files(args: list) -> dict:
     from data_assistant.convert import Converter
 
     data, st = ConversionInput.model_validate(args[0]), StagedConversion.model_validate(args[1])
-    cv = Converter(st.technique, st.nxdl, st.config_local)
-    eln = _eln_module(st.technique)
     out_dir = os.path.join(st.work_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
-    names = cv.output_names(st.groups)
+    gj = st.group_jobs or [{"technique": st.technique, "nxdl": st.nxdl, "eln_local": st.eln_data_local, "card": 0}
+                           for _g in st.groups]
+    eln = _eln_module("")              # the conversion record of the Data Assistant (also for EM files)
+    names = Converter(st.technique, st.nxdl).output_names(st.groups)
     results, nexus = [], []
     t_end = time.time() + data.timeout_hours * 3600
     with Heartbeat() as hb:
-        for i, (g, n) in enumerate(zip(st.groups, names)):
+        for i, (g, n, j) in enumerate(zip(st.groups, names, gj)):
             if hb.stopped():
                 raise InterruptedError("cancelled")
             if time.time() > t_end:
                 results.append({"inputs": g, "output": _join(st.output_folder, n), "status": "skipped",
-                                "message": "time limit of the action reached", "warnings": 0, "runtime_s": 0})
+                                "message": "time limit of the action reached", "warnings": 0, "runtime_s": 0,
+                                "card": j["card"]})
                 continue
             hb.msg = f"converting {i + 1} of {len(st.groups)}: {os.path.basename(g[0])}"
-            r = cv.convert_group([st.local[p] for p in g], st.eln_data_local or None, os.path.join(out_dir, n),
+            cv = Converter(j["technique"], j["nxdl"], st.config_local)
+            r = cv.convert_group([st.local[p] for p in g], j["eln_local"] or None, os.path.join(out_dir, n),
                                  isolate=True, timeout=data.timeout_minutes_per_file * 60, max_gb=data.max_file_gb)
             if r["status"] == "ok":
                 nexus.append(r["output"])
-            r["inputs"], r["output"] = list(g), _join(st.output_folder, n)
+            r["inputs"], r["output"], r["card"] = list(g), _join(st.output_folder, n), j["card"]
             r.pop("log", None)
             results.append(r)
     arch = eln.write_conversion(os.path.join(st.work_dir, "archives"), st.name, results,
@@ -189,7 +204,8 @@ def publish_conversion(args: list) -> ConversionResult:
     written = [_join(st.output_folder, os.path.basename(f)) for f in out["nexus"]] + \
               [_join(st.prefix, os.path.basename(f)) for f in out["archives"]]
     n = {s: sum(1 for r in res if r["status"] == s) for s in ("ok", "failed", "skipped")}
-    msg = f"{n['ok']} of {len(res)} file group(s) converted to NeXus ({st.nxdl}) into {st.output_folder or 'the root'}"
+    defs = ", ".join(sorted({r.get("nxdl") or st.nxdl for r in res if r.get("status") == "ok"})) or st.nxdl
+    msg = f"{n['ok']} of {len(res)} file group(s) converted to NeXus ({defs}) into {st.output_folder or 'the root'}"
     if n["failed"]:
         msg += "; failed: " + ", ".join(f"{os.path.basename(r['inputs'][0])} ({r['message']})"
                                          for r in res if r["status"] == "failed")
