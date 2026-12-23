@@ -1,0 +1,86 @@
+# from pynxtools-ellips (pynxtools-ellips/tests/data/eln_data.yaml), Apache-2.0, FAIRmat-NFDI; personal data removed
+Data:
+  data_identifier: 1
+  data_software: WVASE
+  data_software/@URL: https://www.jawoollam.com/ellipsometry-software/wvase
+  data_software/version: '3.882'
+  data_type: Psi/Delta
+  spectrum_type: wavelength
+  spectrum_unit: angstrom
+instrument:
+  beam_source:
+    parameter_reliability: nominal
+    incident_wavelength:
+      value:
+      - 193
+      - 1700
+      unit: nm
+    associated_source: entry/instrument/source_light
+  detector:
+    count_time:
+      unit: s
+      value: 1.0
+    detector_type: CCD
+    detector_channel_type: multichannel
+  focusing_probes:
+    angular_spread:
+      unit: rad
+      value: 0.2
+    data_correction: false
+    type: objective
+  light_source:
+    type: Xenon Lamp
+  rotating_element:
+    rotating_element_type: polarizer (source side)
+    revolutions:
+      value: 50.0
+      unit: ''
+  sample_stage:
+    stage_type: manual stage
+  device_information:
+    vendor: J. A. Woollam Co.
+    model: RC2 (Vers. 0.0.1)
+  ellipsometer_type: dual compensator
+  rotating_element_type: compensator (source side)
+  software_RC2: CompleteEASE
+  software_RC2/@url: https://www.jawoollam.com/ellipsometry-software/completeease
+  software_RC2/@version: '6.37'
+  instrument_calibration_RC2:
+    calibration_status: no calibration
+sample:
+  atom_types: Si, O
+  backside_roughness: false
+  chemical_formula: SiO2
+  layer_structure: 2nm SiO2 on Si
+  name: 2nm SiO2 on Si
+  physical_form: multi layer
+  substrate: Si
+  environment:
+    sample_medium: air
+  history:
+    notes:
+      description: Commercially purchased sample
+user:
+  address: ''
+  affiliation: ''
+  email: ''
+  name: ''
+colnames:
+- type
+- wavelength
+- angle_of_incidence
+- Psi
+- Delta
+- err.Psi
+- err.Delta
+derived_parameter_type: depolarization
+experiment_description: RC2 scan on 2nm SiO2 on Si in air
+identifier_experiment: exp-ID
+experiment_type: ellipsometry
+ellipsometry_experiment_type: NIR-Vis-UV spectroscopic ellipsometry
+filename: test-data.dat
+plot_name: Psi and Delta
+title: RC2 Ellipsometry of 2nm SiO2 on Si
+sep: \t
+skip: 3
+start_time: '2022-01-27T03:35:00+00:00'

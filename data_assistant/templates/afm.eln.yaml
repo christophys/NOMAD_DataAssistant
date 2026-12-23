@@ -1,0 +1,32 @@
+# from pynxtools-spm (pynxtools-spm/tests/data/nanonis/afm/v_gen_4_dflt_conf_up/eln_data.yaml), Apache-2.0, FAIRmat-NFDI; personal data removed
+Instrument:
+  hardware:
+    model: Generic 4
+    model/@version: '4'
+    name: Nanonis
+    vendor: Nanonis
+  software:
+    model: Generic 4
+    model/@version: '4'
+    name: Nanonis
+    vendor: Nanonis
+Sample:
+  Sample_component:
+  - chemical_formula: ' KAl₂(AlSi₃O₁₀)(OH)₂)'
+    description: <p>Gold on Mica.</p>
+    name: Au(Mica)
+  description: <p>We used the diPAMY sample used in this demo example.</p>
+  name: diPAMY
+default: current_forward
+definition: NXafm
+experiment_description: <p>An demo NeXus example for AFM.&nbsp;</p>
+experiment_technique: AFM
+identifier_collection: D:\\Data\\123306
+identifier_experiment: D:\\Data\\123306\A151216.123306-02602
+scan_mode: tapping mode
+User:
+  affiliation:
+  - ''
+  email:
+  - ''
+  name: ''

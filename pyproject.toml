@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nomad-data-assistant"
+dynamic = ["version"]
+description = "Data Assistant: research data of any technique of pynxtools (and its plugins) with their metadata and ELN entries into NOMAD -- an extension of EMingest"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Christoph T. Koch" }]
+dependencies = [
+    "emingest @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f",
+    "pynxtools>=0.16",
+    "pynxtools-em>=0.4",
+    "pynxtools-xps",
+    "pynxtools-mpes",
+    "pynxtools-xas",
+    "pynxtools-raman",
+    "pynxtools-ellips",
+    "pynxtools-xrd",
+    "pynxtools-spm",
+    "pynxtools-apm",
+    "pynxtools-igor",
+    "numpy",
+    "h5py",
+    "pyyaml",
+    "ipywidgets>=8",
+    "pillow",
+]
+
+[project.optional-dependencies]
+web = ["emingest[web] @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f"]
+# NOMAD plugin (dashboard + action + ELN schema); nomad-lab itself comes with the NOMAD installation
+nomad = ["emingest[nomad] @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f"]
+dev = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/christophys/NOMAD_DataAssistant"
+
+[project.scripts]
+data-assistant-convert = "data_assistant.convert:main"
+
+[project.entry-points.'nomad.plugin']
+data_assistant_dashboard = "data_assistant_nomad.dashboards:data_assistant_dashboard"
+data_assistant_schema = "data_assistant_nomad.schema_packages:assistant_schema"
+data_assistant_conversion = "data_assistant_nomad.actions:data_assistant_conversion"
+
+[project.entry-points.'pynxtools.reader']
+assistant = "data_assistant.reader:AssistantReader"
+
+[tool.setuptools.dynamic]
+version = { attr = "data_assistant.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["data_assistant", "data_assistant.*", "data_assistant_nomad", "data_assistant_nomad.*"]
+
+[tool.setuptools.package-data]
+data_assistant = ["templates/*.yaml", "templates/*.json"]
+
+[tool.ruff]
+line-length = 120

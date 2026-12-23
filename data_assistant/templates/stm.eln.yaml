@@ -1,0 +1,47 @@
+# from pynxtools-spm (pynxtools-spm/tests/data/nanonis/stm/v_gen_4_dflt_conf_down/eln_data.yaml), Apache-2.0, FAIRmat-NFDI; personal data removed
+Instrument:
+  hardware:
+    model: Generic 4
+    model/@version: '4'
+    name: Nanonis
+    vendor: Nanonis
+  software:
+    model: Generic 4
+    model/@version: '4'
+    name: Nanonis
+    vendor: Nanonis
+Sample:
+  History:
+    Note:
+      description: Single-crystal WSe2; STM images acquired in constant-current mode
+        from a low-temperature STM and a room-temperature STM; a subset carries atomic-defect
+        bounding-box / mask labels.
+  Sample_component:
+    chemical_formula: WSe2
+    description: Single-crystal tungsten diselenide (WSe2) from the Hone-Barmak group;
+      STM images of atomic-scale defects acquired in constant-current mode on LT-STM
+      and RT-STM systems.
+    name: WSe2 single crystal
+  name: Tungsten diselenide (WSe2) single crystal
+default: current_forward
+definition: NXstm
+experiment_description: Constant-current STM imaging of atomic-scale defects in single-crystal
+  WSe2 (LT-STM and RT-STM), various sizes and resolutions.
+experiment_technique: STM
+identifier_collection: https://zenodo.org/records/10443995
+identifier_experiment: STM_WTip_WSe2-SL445_056.sxm
+scan_mode: constant current
+User:
+  email:
+  - ''
+  name:
+  - ''
+citeID:
+  author:
+  - ''
+  url:
+  - ''
+  doi:
+  - ''
+  description:
+  - ''

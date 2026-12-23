@@ -1,0 +1,83 @@
+# from pynxtools-raman (pynxtools-raman/tests/data/witec/eln_data.yaml), Apache-2.0, FAIRmat-NFDI; personal data removed
+data:
+  unit_x: nm
+  unit_y: counts
+  longname_x: Wavelength
+  longname_y: Raman Intensity
+  longname_x_raman: Raman Shift
+instrument:
+  scattering_configuration: z(xx)-z
+  beam_incident:
+    wavelength:
+      value: 532.1
+      unit: nm
+    average_power:
+      value: 60.0
+      unit: mW
+    parameter_reliability: nominal
+    associated_source: entry/instrument/source_532nmlaser
+  detector_ccd:
+    detector_channel_type: multichannel
+    count_time:
+      value: 1.0
+      unit: s
+    number_of_cycles:
+      value: 20
+      unit: counts
+    detector_type: CCD
+    device_information:
+      model: DU970_BV
+      identifier:
+        value: '6358'
+        type: Serial Number
+    detector_number:
+    - 1600
+    - 200
+    gain_setting: '1.0'
+  temperature_sensor:
+    attached_to: CCD
+    measurement: temperature
+    value:
+      value: -56.0
+      unit: celsius
+  source_532nmlaser:
+    type: laser
+    power:
+      value: 80.0
+      unit: mW
+  device_information:
+    vendor: Witec
+    model: Alpha Raman
+  objective_lens:
+    type: objective
+    device_information:
+      vendor: Nikon
+      model: Nikon 20x
+    magnification: 20.0
+    numerical_aperture: 0.4
+  monochromator:
+    device_information:
+      model: UHTS300M
+    grating:
+      period:
+        value: 0.00167
+        unit: mm
+    wavelength:
+      value: 596.989
+      unit: nm
+sample:
+  name: Silicon Wafer
+  atom_types: Si
+user:
+  address: ''
+  affiliation: ''
+  email: ''
+  name: ''
+experiment_description: Raman spectrum of commercial silicon wafer
+experiment_type: Raman spectroscopy
+raman_experiment_type: non-resonant Raman spectroscopy
+title: Si-Wafer
+start_time: '2024-06-21T14:04:54+02:00'
+measurement_file_meta_data:
+  delimiter: ','
+  skip_lines: 17

@@ -1,0 +1,9 @@
+# from pynxtools-mpes (pynxtools-mpes/tests/data/eln_data.yaml), Apache-2.0, FAIRmat-NFDI; personal data removed
+title: Title from ELN file
+Instrument:
+  energy_resolution:
+    unit: eV
+    value: 0.14
+Sample:
+  name: My ELN sample name
+  preparation_date: '2019-01-13T09:00:00+00:00'
