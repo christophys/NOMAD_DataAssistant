@@ -12,7 +12,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "Christoph T. Koch" }]
 dependencies = [
-    "emingest @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f",
+    "emingest @ git+https://github.com/christophys/EMingest.git@649da2d99a2f34d5614c218e6d48ce37ef9714ef",
     "pynxtools>=0.16",
     "pynxtools-em>=0.4",
     "pynxtools-xps",
@@ -32,9 +32,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-web = ["emingest[web] @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f"]
+web = ["emingest[web] @ git+https://github.com/christophys/EMingest.git@649da2d99a2f34d5614c218e6d48ce37ef9714ef"]
 # NOMAD plugin (dashboard + action + ELN schema); nomad-lab itself comes with the NOMAD installation
-nomad = ["emingest[nomad] @ git+https://github.com/christophys/EMingest.git@ed6ac9dc4b84d79dc22d0a0e0615055700f83e1f"]
+nomad = ["emingest[nomad] @ git+https://github.com/christophys/EMingest.git@649da2d99a2f34d5614c218e6d48ce37ef9714ef"]
 dev = ["pytest"]
 
 [project.urls]

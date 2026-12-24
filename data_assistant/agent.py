@@ -63,6 +63,16 @@ def expand_names(text):
 class AssistantContext(_AppContext):
     """What the chatbot may use and do in the Data Assistant (EMingest's context + NOMAD access)."""
 
+    def get_meta(self):          # the launch time is no answer of the user: the chatbot still asks for the times
+        return self.app.md.without_soft(self.app.get_meta())
+
+    def set_meta(self, meta):    # ... and an unanswered time keeps the default
+        cur = self.app.get_meta()
+        for sec, key in self.app.md.soft:
+            if not str((meta.get(sec) or {}).get(key) or "").strip() and (cur.get(sec) or {}).get(key):
+                meta.setdefault(sec, {})[key] = cur[sec][key]
+        super().set_meta(meta)
+
     def client(self):
         return self.app.out or self.app.client
 

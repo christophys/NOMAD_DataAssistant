@@ -269,8 +269,25 @@ class CompositeProfile:
             rec += [f"{lab}: {x}" for x in r2 if x not in skip and not x.startswith(("chemical formula",))]
         return req, rec
 
+    soft = {}      # {(section, key): value}: defaults of the form (e.g. the launch time); data of files, templates
+    #                and imports replace them as if the field were empty
+
+    def without_soft(self, meta):
+        """``meta`` with the default values still unchanged removed (empty)."""
+        m = copy.deepcopy(meta)
+        for (sec, key), v in self.soft.items():
+            cur = (m.get(sec) or {}).get(key)
+            if _filled(cur) and (str(cur).strip() == v or emd.to_iso(cur) == emd.to_iso(v)):
+                m[sec][key] = ""
+        return m
+
     def merge(self, meta, other, overwrite=False):
-        a, b = normalize(meta), normalize(other)
+        a, b = normalize(self.without_soft(meta) if self.soft else meta), normalize(other)
+        if self.soft:                    # defaults only stay where the other data have nothing
+            for (sec, key), v in self.soft.items():
+                if (meta.get(sec) or {}).get(key) and not _filled((a.get(sec) or {}).get(key)) and \
+                        not _filled((b.get(sec) or {}).get(key)):
+                    a.setdefault(sec, {})[key] = meta[sec][key]
         out = emd.merge({k: a.get(k) for k in ("entry", "project", "users", "tags", "source")},
                         {k: b.get(k) for k in ("entry", "project", "users", "tags", "source")}, overwrite=overwrite)
         for k in ("entry", "project", "users", "tags", "source"):

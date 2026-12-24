@@ -20,6 +20,7 @@ chatbot, transfer and conversion it keeps):
 """
 from __future__ import annotations
 
+import datetime as dt
 import html
 import json
 import os
@@ -137,9 +138,35 @@ class DataAssistantApp(App):
         self.elnm = deln.ElnModule(None)
         self._naming = Naming(self)
         self._card_lock = threading.RLock()
+        self.md.soft = {}
         super().__init__(*args, **kw)
+        self._time_defaults()
         if technique in tq.TECHNIQUES:
             self.add_instrument(technique, nxdl)
+        au = self.target.authors
+        old = au.on_change
+        au.on_change = lambda: (old(), self._render_users())
+        self._render_users()
+
+    def _time_defaults(self):
+        """Start and end of the measurement: by default the time the dashboard was opened (replaced by the times
+        of the files, a template or an import as soon as these give one)."""
+        now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+        for key in ("start_time", "end_time"):
+            w = self.mw.get(("entry", key))
+            if w is not None and not str(w.value or "").strip():
+                w.value = now
+                self.md.soft[("entry", key)] = now
+
+    def _render_users(self):
+        w = getattr(self, "w_users_note", None)
+        if w is None:
+            return
+        names = [u.get("name") for u in self.target.authors.users() if u.get("name")]
+        who = (f"<b>{html.escape(', '.join(names))}</b> — " if names else "")
+        w.value = (f"<b style='font-size:14px'>Users</b> <small>{who}(name, affiliation, ORCID, e-mail) "
+                   f"entered in tab 4 under <i>Authors</i>; by default the main author of your last upload in this "
+                   f"browser</small>")
 
     # ------------------------------------------------------------------ the technique (of the first instrument)
     @property
@@ -445,6 +472,7 @@ class DataAssistantApp(App):
         b_i = W.Button(description="Add instrument", icon="plus", layout=_L(width="150px"))
         b_i.on_click(lambda _: self.add_instrument(self.w_new_tech.value))
         more = self._eln_block()
+        self.w_users_note = W.HTML(layout=_L(margin="6px 8px 0 0"))
         self._render_cards()
         legend = W.HTML(f"<small>{MARK[self.md.REQUIRED]} required and {MARK[self.md.RECOMMENDED]} recommended (by "
                         f"the NeXus definition of the instrument's technique). Blocks for samples and instruments "
@@ -455,7 +483,7 @@ class DataAssistantApp(App):
         return W.VBox([
             legend, self.w_check, reuse,
             h("Experiment"), W.VBox(rows), h("Description of the experiment", MARK[self.md.RECOMMENDED]), ed,
-            h("Users", "(name, affiliation, ORCID, e-mail): entered in tab 4 under <i>Authors</i>"),
+            self.w_users_note,
             W.HBox([h("Samples"), b_s]), self.w_samples_box,
             W.HBox([h("Instruments and techniques"), self.w_new_tech, b_i]), self.w_instr_box,
             more, self.w_components])

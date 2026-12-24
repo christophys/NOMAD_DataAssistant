@@ -2,4 +2,4 @@
 # Copyright (c) 2026 Christoph T. Koch
 """Data Assistant: data of any technique of pynxtools (and its plugins) with their metadata into NOMAD -- an
 extension of EMingest beyond electron microscopy."""
-__version__ = "0.2.0"
+__version__ = "0.2.1"
