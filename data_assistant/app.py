@@ -41,7 +41,7 @@ from . import techniques as tq
 from .agent import AssistantContext, DataAssistantBot
 from .cards import InstrumentCard, SampleCard, _combo, _row, _term_info
 
-MANUAL_URL = "https://github.com/christophys/NOMAD_DataAssistant#readme"
+MANUAL_URL = "https://github.com/christophys/NOMAD_DataAssistant/blob/main/docs/DataAssistant_manual.pdf"
 DEF_TO_TECH = {"NXem": "em", "NXxps": "xps", "NXmpes": "mpes", "NXmpes_arpes": "mpes", "NXraman": "raman",
                "NXellipsometry": "ellips", "NXxrd_pan": "xrd", "NXstm": "spm", "NXafm": "spm", "NXsts": "spm",
                "NXspm": "spm", "NXapm": "apm", **{n: "xas" for n in tq.XAS_NXDLS}}
@@ -114,6 +114,9 @@ def _retext(w, done=None):
         w.value = v
     for c in getattr(w, "children", ()) or ():
         _retext(c, done)
+
+
+TD = "padding:2px 12px 2px 4px;border-bottom:1px solid #eee"
 
 
 class DataAssistantApp(App):
@@ -776,13 +779,15 @@ class DataAssistantApp(App):
                     if base else ""
             except Exception:  # noqa: BLE001
                 link = ""
-            tr.append(f"<tr><td>{html.escape(str(r['name']))}</td><td>{html.escape(r.get('technique') or '')}</td>"
-                      f"<td>{html.escape(r.get('status') or '')}</td><td>{html.escape(', '.join(r.get('tags') or []))}"
-                      f"</td><td>{html.escape(str(r.get('datetime') or r.get('created') or '')[:16])}</td>"
-                      f"<td>{r.get('n_files', 0)} / {r.get('n_nexus', 0)}</td><td>{link}</td></tr>")
+            cells = [html.escape(str(r["name"])), html.escape(r.get("technique") or ""),
+                     html.escape(r.get("status") or ""), html.escape(", ".join(r.get("tags") or [])),
+                     html.escape(str(r.get("datetime") or r.get("created") or "")[:16].replace("T", " ")),
+                     f"{r.get('n_files', 0)} / {r.get('n_nexus', 0)}", link]
+            tr.append("<tr>" + "".join(f"<td style='{TD}'>{c}</td>" for c in cells) + "</tr>")
+        heads = ("entry", "technique", "status", "tags", "date", "files / NeXus", "")
         self.w_ov_table.value = (
-            "<table style='font-size:12px;border-collapse:collapse'><tr style='background:#f3f3f3'><th>entry</th>"
-            "<th>technique</th><th>status</th><th>tags</th><th>date</th><th>files / NeXus</th><th></th></tr>"
+            "<table style='font-size:12px;border-collapse:collapse'><tr style='background:#f3f3f3'>"
+            + "".join(f"<th style='{TD};text-align:left'>{h}</th>" for h in heads) + "</tr>"
             + "".join(tr) + "</table>" if tr else "<small>no entries (with this filter)</small>")
         self.w_ov_sel.options = [(f"{r['name']} — {r.get('mainfile')}", i) for i, r in enumerate(self._overview)
                                  if r in rows]
@@ -833,6 +838,18 @@ class DataAssistantApp(App):
         self._adding_to = None
         self.w_name.value = ""
         self.w_ov_msg.value = "<small>the next upload makes a new entry</small>"
+
+    def _set_transfer(self, on):
+        super()._set_transfer(on)
+        note = getattr(self, "w_transfer_note", None)
+        if note is not None and "NXem" in note.value:
+            note.value = note.value.replace("holds NXem files", "holds NeXus files")
+
+    def _orig_state(self):
+        super()._orig_state()
+        note = getattr(self, "w_orig_note", None)
+        if note is not None and "NXem" in note.value:
+            note.value = note.value.replace("NXem files", "NeXus files")
 
     # ------------------------------------------------------------------ chatbot
     def _chat_context(self):

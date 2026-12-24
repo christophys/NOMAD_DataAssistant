@@ -143,8 +143,10 @@ Entry points:
 The NOMAD integration of EMingest (`emingest[nomad]`) is installed with it. Its Solara proxy, NOMAD backend and
 author handling are shared.
 
-Stand-alone: `pip install "nomad-data-assistant[web] @ git+…"`, then in a notebook
-`from data_assistant.app import show; show()`.
+Stand-alone: clone the repository, `pip install -e ".[web]"`, then `solara run webapp/solara_app.py` (a web app in
+your browser), or in a notebook `from data_assistant.app import show; show()`.
+
+User manual: [docs/DataAssistant_manual.pdf](docs/DataAssistant_manual.pdf) (slides: `docs/DataAssistant_manual.pptx`).
 
 Convert from the command line:
 
